@@ -1,0 +1,29 @@
+# Core scientific stack
+numpy==2.0.2
+pandas==2.3.3
+scipy==1.16.3
+matplotlib==3.10.0
+seaborn==0.13.2
+
+# Single-cell analysis
+anndata==0.12.18
+scanpy==1.12.1
+umap-learn==0.5.12
+leidenalg==0.12.0
+pynndescent==0.6.0
+
+# Trajectory inference
+scFates==1.2.4
+elpigraph-python==0.3.4
+
+# Gene set enrichment
+gseapy==1.3.0
+
+# Plotting helper
+adjustText==1.4.0
+
+# RAPIDS single-cell GPU stack (Colab only)
+rapids-singlecell==0.15.2
+cupy-cuda12x==14.0.1
+cugraph-cu12==26.6.0
+cuml-cu12==26.6.0
