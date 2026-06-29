@@ -243,3 +243,236 @@ def plot_discrepancy_heatmap(matrix, title):
     ax.set_xlabel('')
     ax.set_ylabel('')
     return fig
+    
+    
+
+#--------------------------------------------- used in Figure_4.ipynb ---------------------------------------------
+
+    
+def plot_branch_umaps(adata, all_branches, G):
+    """
+    Calculates exact UMAP coordinates for nodes and plots individual branch UMAPs 
+    with network overlays.
+    """
+    # 1. Calculate exact UMAP coordinates for your nodes
+    if 'X_R' in adata.obsm:
+        R = adata.obsm['X_R']
+    else:
+        R = adata.uns['graph']['R']
+
+    if sp.issparse(R) or hasattr(R, "toarray"):
+        R = R.toarray()
+
+    # Weighted average of cell positions to find node centers
+    R_sum = R.sum(axis=0, keepdims=True)
+    R_sum[R_sum == 0] = 1e-9
+    node_umap_coords = (R / R_sum).T @ adata.obsm['X_umap']
+
+    # Setup the subplots
+    num_branches = len(all_branches)
+    fig, axes = plt.subplots(1, num_branches, figsize=(2 * num_branches, 2))
+    
+    # Handle single subplot case
+    if num_branches == 1:
+        axes = [axes]
+
+    # Plot each branch individually
+    for ax, (branch_name, branch_nodes) in zip(axes, all_branches.items()):
+        col = f'path_{branch_name}'
+
+        # Plot the cells (Red for branch, faint grey for rest)
+        sc.pl.umap(adata,
+                   color=col,
+                   palette={'True': '#e63946', 'False': '#f1faee'},
+                   size=3,
+                   ax=ax,
+                   legend_loc='none',
+                   show=False,
+                   frameon=False)
+
+        # Convert node strings back to integers for coordinate mapping
+        branch_nodes_int = [int(n) for n in branch_nodes]
+
+        # Draw ONLY the edges that belong to this specific branch
+        for u, v in G.edges():
+            if u in branch_nodes_int and v in branch_nodes_int:
+                ax.plot([node_umap_coords[u, 0], node_umap_coords[v, 0]],
+                        [node_umap_coords[u, 1], node_umap_coords[v, 1]],
+                        color='black', linewidth=2, zorder=3)
+
+        # Overlay the specific nodes for this branch as black dots
+        for node in branch_nodes_int:
+            ax.scatter(node_umap_coords[node, 0], node_umap_coords[node, 1],
+                       color='black', s=30, zorder=4)
+
+        # Clean up title
+        ax.set_title(f'{branch_name}')
+
+    plt.tight_layout()
+    return fig
+
+def draw_overall_violin(ax, df_gene, gene_name, target_cats,violin_palette):
+    """Independent Scaling"""
+    df_v = df_gene[df_gene['Violin_Group'].isin(target_cats)].copy()
+    df_v['Violin_Group'] = pd.Categorical(df_v['Violin_Group'], categories=target_cats)
+
+    sns.violinplot(data=df_v, x='Violin_Group', y='Expression', ax=ax, hue='Violin_Group',
+                   legend=False, inner=None, palette=violin_palette, alpha=0.2, cut=0)
+
+    for j, cat in enumerate(target_cats):
+        subset = df_v[df_v['Violin_Group'] == cat]['Expression']
+        if not subset.empty:
+            ax.scatter(j, subset.mean(), marker='o', color='white', s=60, edgecolors='black', zorder=5)
+            pct = (len(subset[subset > 0])/len(subset))*100
+            ax.text(j, 0.95, f"{pct:.0f}%", ha='center', va='top', fontsize=12,
+                    fontweight='bold', color='blue', transform=ax.get_xaxis_transform())
+
+    ax.set_title(f"{gene_name}\nOverall")
+    ax.set_xticklabels(['E3\nNo', 'E3\nAD', 'E3/4\nAD', 'E4\nAD'])
+    ax.set_xlabel('')
+    ax.set_ylabel('Expression')
+
+def draw_branch_means(ax, df_pseudo, gene_name, geno_palette, branch_id, display_title, row_ymax, n_bins):
+    """Standardized Scaling per row"""
+    subset_branch = df_pseudo[df_pseudo['Branch_ID'] == branch_id].copy()
+    if subset_branch.empty:
+        ax.set_title(f"{display_title}\n(No cells)")
+        return
+
+    t_vals = subset_branch['t'].values
+    bins = np.linspace(t_vals.min(), t_vals.max(), n_bins + 1)
+    bin_centers = 0.5 * (bins[:-1] + bins[1:])
+
+    for g in ['E3', 'E3/4', 'E4']:
+        g_data = subset_branch[subset_branch['Genotype'] == g]
+        if g_data.empty: continue
+
+        t_g, y_g = g_data['t'].values, g_data[gene_name].values
+        bin_means, bin_sems = [], []
+
+        for i in range(n_bins):
+            mask = (t_g >= bins[i]) & (t_g < bins[i+1])
+            if mask.sum() == 0:
+                bin_means.append(np.nan); bin_sems.append(np.nan)
+            else:
+                vals = y_g[mask]
+                bin_means.append(np.mean(vals))
+                bin_sems.append(np.std(vals) / np.sqrt(len(vals)))
+
+        valid = ~np.isnan(bin_means)
+        if valid.sum() > 1:
+            x_plot = bin_centers[valid]
+            y_plot = np.array(bin_means)[valid]
+            err_plot = np.array(bin_sems)[valid]
+
+            ax.plot(x_plot, y_plot, color=geno_palette[g], linewidth=4, alpha=0.9)
+            ax.fill_between(x_plot, y_plot - err_plot, y_plot + err_plot, color=geno_palette[g], alpha=0.2)
+
+    ax.set_title(display_title)
+    ax.set_xlabel("Pseudotime")
+    ax.set_ylim(0, row_ymax) # Fixed to max plotted across branches
+
+def draw_overall_progression(ax, df_gene, gene_name, geno_palette):
+    """Independent Scaling"""
+    x_col = 'CPS' if df_gene['CPS'].notna().any() else 'ADNC_Num'
+    sns.lineplot(data=df_gene[df_gene['Genotype'].isin(['E3', 'E3/4', 'E4'])],
+                 x=x_col, y='Expression', hue='Genotype', palette=geno_palette,
+                 linewidth=4, ax=ax, errorbar='se', legend=False)
+    ax.set_title("Overall ADNC\nProgression")
+    ax.set_xlabel('AD Stage')
+    ax.set_ylabel('')
+
+def draw_trajectory_grid(adata, genes_to_plot, plot_mapping, selected_branches, df_p_all, n_bins_calc, meta, geno_palette, violin_palette, target_cats):
+    """
+    Generates the large trajectory grid plot with Violins, Branches, and ADNC Progression.
+    """
+    n_rows = len(genes_to_plot)
+    n_branches = len(selected_branches)
+
+    total_cols = 1 + n_branches + 1
+
+    
+    fig = plt.figure(figsize=(2.5 * total_cols, 2 * n_rows), constrained_layout=True)
+
+    gs = gridspec.GridSpec(n_rows, total_cols, figure=fig)
+
+    X_subset = np.asarray(adata[:, genes_to_plot].X.todense()) if hasattr(adata.X, 'todense') else adata[:, genes_to_plot].X
+
+    for row_idx, gene in enumerate(genes_to_plot):
+
+        # 1. Pre-calculate max plotted Y (Mean + SEM) across branches only
+        branch_plot_heights = []
+        for branch_id in selected_branches:
+            branch_df = df_p_all[df_p_all['Branch_ID'] == branch_id]
+            for g in ['E3', 'E3/4', 'E4']:
+                g_data = branch_df[branch_df['Genotype'] == g]
+                if g_data.empty: continue
+
+                t_g, y_g = g_data['t'].values, g_data[gene].values
+                bins = np.linspace(t_g.min(), t_g.max(), n_bins_calc + 1)
+                for i in range(n_bins_calc):
+                    mask = (t_g >= bins[i]) & (t_g < bins[i+1])
+                    if mask.sum() > 0:
+                        vals = y_g[mask]
+                        branch_plot_heights.append(np.mean(vals) + (np.std(vals) / np.sqrt(len(vals))))
+
+        # Standardized limit for the branch plots in this row
+        row_branch_ymax = max(branch_plot_heights) * 1.05 if branch_plot_heights else 1.0
+
+        #Extract gene data for non-branch plots
+        df_gene = meta.copy()
+        df_gene['Expression'] = X_subset[:, row_idx]
+
+
+        # Plot Violin (Placed in Column 0)
+        ax_v = fig.add_subplot(gs[row_idx, 0])
+        draw_overall_violin(ax_v, df_gene, gene, target_cats, violin_palette)
+
+        # Plot Branches (Placed in Columns 1 through N)
+        for i, (branch_id, display_name) in enumerate(plot_mapping.items()):
+            ax_p = fig.add_subplot(gs[row_idx, i + 1])
+            draw_branch_means(ax_p, df_p_all, gene, geno_palette, branch_id, display_name, row_branch_ymax, n_bins=n_bins_calc)
+
+        # Plot Overall Progression (Placed in the Last Column)
+        ax_prog = fig.add_subplot(gs[row_idx, -1])
+        draw_overall_progression(ax_prog, df_gene, gene, geno_palette)
+
+    # -- Legend --
+    handles = [Line2D([0], [0], color=v, lw=8, label=k) for k, v in geno_palette.items()]
+
+    fig.legend(handles=handles, loc='upper center', bbox_to_anchor=(0.5, 0), ncol=3,
+               title="APOE Genotype", frameon=False)
+
+    sns.despine()
+    
+    # Return the figure object so finalize_panel can save it
+    return fig
+  
+
+def plot_branch_composition_grid(branch_expression_df, plot_mapping, subtype_palette,width=5,row_height=4.5, n_bins_calc=n_bins_calc):
+    """
+    Generates a multi-panel plot using the branch_expression_df.
+    """
+    n_branches = len(plot_mapping)
+
+    # Setup Figure: One row, one column per branch
+    fig = plt.figure(figsize=(width * n_branches, row_height), constrained_layout=True)
+    gs = gridspec.GridSpec(1, n_branches, figure=fig)
+
+    # Iteratively plot each branch
+    for i, (branch_id, display_name) in enumerate(plot_mapping.items()):
+        ax = fig.add_subplot(gs[0, i])
+        draw_branch_composition(ax, branch_expression_df, subtype_palette,
+                                branch_id, display_name, n_bins_calc)
+
+    #Shared Legend
+    # Creating legend handles based on the subtype palette
+    handles = [Line2D([0], [0], color=v, lw=8, label=k) for k, v in subtype_palette.items()]
+
+    fig.legend(handles=handles, loc='upper center', bbox_to_anchor=(0.5, -0.05),
+               ncol=min(len(handles), 5), title="Cell Subtypes", frameon=False, fontsize=12)
+
+    sns.despine()
+
+    return fig
+
