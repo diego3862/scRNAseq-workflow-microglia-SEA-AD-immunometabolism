@@ -16,6 +16,7 @@ This analysis explores the SEA-AD microglia dataset from the perspective of micr
 * Run_Pipeline - runs all .py files in workflow folder. 
 * Figure_1_processing - Generates processing figures that visualise subtypes, compare them with author and 3rd party subtypes, and visualise KEGG enrichment analysis. This evidence informs the subtype annotations used.
 * Figure_2_characterisation -  Generates characterisation figures describe dataset stratification, and summarise the APOE3 and APOE4 alzheimer's disease responses. This evidence informs the metabolic themes and gene candidates taken forward for in vivo studies and further downstream analyses.
+* Figure_3_trajectory - Presents a scFates trajectory analysis workflow highlighting key DEG changes along the different microglia cell fate trajectories.
 ### src
 * data_utils.py - Contains data processing helper functions for various files in this repository. 
 * plot_utils.py - Contains plotting helper functions for various files in this repository.
