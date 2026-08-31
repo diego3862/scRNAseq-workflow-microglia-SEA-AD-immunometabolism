@@ -4,6 +4,8 @@ pandas==2.3.3
 scipy==1.16.3
 matplotlib==3.10.0
 seaborn==0.13.2
+statsmodels
+networkx
 
 # Single-cell analysis
 anndata==0.12.18
@@ -11,6 +13,8 @@ scanpy==1.12.1
 umap-learn==0.5.12
 leidenalg==0.12.0
 pynndescent==0.6.0
+decoupler==2.2.0
+scikit-posthocs==0.14.0
 
 # Trajectory inference
 scFates==1.2.4
@@ -19,8 +23,11 @@ elpigraph-python==0.3.4
 # Gene set enrichment
 gseapy==1.3.0
 
-# Plotting helper
+# Plotting helpers & utilities
 adjustText==1.4.0
+matplotlib-venn
+openpyxl
+requests
 
 # RAPIDS single-cell GPU stack (Colab only)
 rapids-singlecell==0.15.2
