@@ -5,7 +5,8 @@ import pandas as pd
 import numpy as np
 import rapids_singlecell as rsc
 import cupy as cp
-from src.data_utils import balance_AD_adata
+from src.data_utils import assign_ad_groups
+
 # Define paths
 DATA_PATH = 'data/SEA-AD_Processed.h5ad'
 OUTPUT_E33 = 'data/de_e33_ad_vs_ctl.csv'
@@ -16,7 +17,7 @@ print("Loading data...")
 adata = sc.read_h5ad(DATA_PATH)
 adata.raw = adata
 
-adata=balance_AD_adata(adata)
+adata=assign_ad_groups(adata)
 
 # Differential expression
 print("Transferring to GPU...")
